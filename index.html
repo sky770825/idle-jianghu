@@ -1,0 +1,1040 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>放置江湖 — Idle Jianghu</title>
+<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;700;900&display=swap" rel="stylesheet">
+<style>
+*{margin:0;padding:0;box-sizing:border-box}
+:root{
+  --primary:#8B5CF6;--gold:#F59E0B;--bg:#0F0A1E;
+  --card:#1A1033;--card2:#251845;--text:#E2E8F0;
+  --hp:#22C55E;--hp-low:#EF4444;--mp:#3B82F6;
+  --crit:#F97316;--legendary:#EAB308;
+}
+body{font-family:'Noto Sans TC',sans-serif;background:var(--bg);color:var(--text);min-height:100vh;overflow-x:hidden}
+
+/* === 背景粒子 === */
+.bg-particles{position:fixed;inset:0;z-index:0;overflow:hidden;pointer-events:none}
+.bg-particle{position:absolute;width:2px;height:2px;background:var(--primary);border-radius:50%;opacity:.3;animation:float-up linear infinite}
+@keyframes float-up{0%{transform:translateY(100vh) scale(1);opacity:.3}100%{transform:translateY(-10vh) scale(.5);opacity:0}}
+
+/* === 頂部狀態列 === */
+.top-bar{position:fixed;top:0;left:0;right:0;z-index:100;background:linear-gradient(180deg,#0F0A1E 0%,transparent 100%);padding:12px 20px;display:flex;justify-content:space-between;align-items:center;gap:12px}
+.stat-chip{display:flex;align-items:center;gap:6px;background:var(--card);border:1px solid rgba(139,92,246,.3);border-radius:20px;padding:6px 14px;font-size:14px;font-weight:700}
+.stat-chip .icon{font-size:16px}
+.stat-chip.gold{color:var(--gold);border-color:rgba(245,158,11,.4)}
+.stat-chip.diamond{color:#60A5FA;border-color:rgba(96,165,250,.4)}
+.stage-badge{background:linear-gradient(135deg,var(--primary),#6D28D9);border-radius:20px;padding:6px 18px;font-weight:900;font-size:14px;letter-spacing:1px}
+.offline-btn{background:var(--card2);border:1px solid rgba(139,92,246,.3);border-radius:12px;padding:6px 14px;font-size:13px;color:var(--gold);cursor:pointer;transition:all .2s}
+.offline-btn:hover{background:var(--primary);color:#fff}
+
+/* === 主容器 === */
+.game-container{position:relative;z-index:1;max-width:480px;margin:0 auto;padding:70px 16px 100px}
+
+/* === 戰鬥區域 === */
+.battle-arena{position:relative;background:linear-gradient(180deg,#1A1033 0%,#0F0A1E 100%);border:1px solid rgba(139,92,246,.2);border-radius:20px;padding:24px 16px;margin-bottom:16px;overflow:hidden}
+.battle-bg{position:absolute;inset:0;background:radial-gradient(ellipse at 50% 100%,rgba(139,92,246,.15) 0%,transparent 70%);pointer-events:none}
+
+.fighters{display:flex;justify-content:space-between;align-items:flex-end;gap:16px;position:relative;z-index:1}
+.fighter{text-align:center;flex:1}
+.fighter-sprite{width:96px;height:96px;margin:0 auto;border-radius:16px;background:var(--card);border:2px solid rgba(139,92,246,.3);overflow:hidden;display:flex;align-items:center;justify-content:center;position:relative}
+.fighter-sprite img{width:100%;height:100%;object-fit:contain;image-rendering:pixelated}
+.fighter-sprite.damaged{animation:shake .3s}
+@keyframes shake{0%,100%{transform:translateX(0)}25%{transform:translateX(-8px)}75%{transform:translateX(8px)}}
+.fighter-sprite.crit-flash{animation:crit-flash .4s}
+@keyframes crit-flash{0%,100%{box-shadow:0 0 0 rgba(249,115,22,.5)}50%{box-shadow:0 0 30px rgba(249,115,22,.8)}}
+
+.fighter-hp-wrap{background:var(--card);border-radius:8px;padding:6px 10px;margin-top:8px;border:1px solid rgba(139,92,246,.2)}
+.hp-bar{height:8px;background:#1A1033;border-radius:4px;overflow:hidden;margin-top:4px}
+.hp-fill{height:100%;background:linear-gradient(90deg,#22C55E,#4ADE80);border-radius:4px;transition:width .3s}
+.hp-fill.low{background:linear-gradient(90deg,#EF4444,#F87171)}
+.fighter-name{font-size:12px;font-weight:700;color:var(--text);margin-top:4px}
+.fighter-level{font-size:10px;color:rgba(226,232,240,.6)}
+
+/* VS */
+.vs-badge{font-size:24px;font-weight:900;color:var(--primary);text-shadow:0 0 20px rgba(139,92,246,.5);flex-shrink:0;align-self:center}
+
+/* 傷害數字 */
+.dmg-numbers{position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);pointer-events:none;z-index:10}
+.dmg-num{position:absolute;font-size:28px;font-weight:900;color:var(--crit);text-shadow:0 2px 4px rgba(0,0,0,.8),0 0 10px rgba(249,115,22,.5);white-space:nowrap;animation:dmg-fly .8s ease-out forwards}
+.dmg-num.normal{color:#F87171;font-size:22px}
+.dmg-num.heal{color:#4ADE80;font-size:20px}
+.dmg-num.crit{color:var(--crit);font-size:32px}
+@keyframes dmg-fly{0%{opacity:1;transform:translateY(0) scale(1.2)}100%{opacity:0;transform:translateY(-60px) scale(.8)}}
+
+/* 戰鬥日誌 */
+.battle-log{background:var(--card);border-radius:12px;padding:10px 14px;margin-top:12px;font-size:11px;color:rgba(226,232,240,.7);max-height:60px;overflow-y:auto;line-height:1.6}
+.log-entry{animation:fade-in .3s}
+@keyframes fade-in{from{opacity:0;transform:translateY(5px)}to{opacity:1;transform:translateY(0)}}
+
+/* === 狀態面板 === */
+.stats-panel{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:16px}
+.stat-card{background:var(--card);border:1px solid rgba(139,92,246,.2);border-radius:14px;padding:14px;display:flex;flex-direction:column;gap:4px}
+.stat-card .label{font-size:11px;color:rgba(226,232,240,.5);text-transform:uppercase;letter-spacing:1px}
+.stat-card .value{font-size:22px;font-weight:900;color:var(--primary)}
+.stat-card.atk .value{color:#F87171}
+.stat-card.hp .value{color:var(--hp)}
+.stat-card.crit .value{color:var(--crit)}
+.stat-card.gold .value{color:var(--gold)}
+
+/* === 控制按鈕 === */
+.controls{display:flex;gap:10px;margin-bottom:16px}
+.ctrl-btn{flex:1;padding:12px;border:none;border-radius:14px;font-size:14px;font-weight:700;font-family:'Noto Sans TC',sans-serif;cursor:pointer;transition:all .2s}
+.ctrl-btn.auto-on{background:linear-gradient(135deg,var(--primary),#6D28D9);color:#fff}
+.ctrl-btn.auto-off{background:var(--card);color:rgba(226,232,240,.5);border:1px solid rgba(139,92,246,.2)}
+.ctrl-btn.speed{background:var(--card);color:var(--gold);border:1px solid rgba(245,158,11,.3)}
+.ctrl-btn.speed.active{background:linear-gradient(135deg,#B45309,#D97706);color:#fff}
+.ctrl-btn:active{transform:scale(.96)}
+
+/* === 職業選擇 === */
+.class-selector{display:none;grid-template-columns:repeat(3,1fr);gap:10px;margin-bottom:16px}
+.class-selector.show{display:grid}
+.class-card{background:var(--card);border:2px solid rgba(139,92,246,.2);border-radius:14px;padding:12px;text-align:center;cursor:pointer;transition:all .2s;position:relative;overflow:hidden}
+.class-card:hover{border-color:var(--primary);transform:translateY(-2px)}
+.class-card.selected{border-color:var(--primary);background:linear-gradient(135deg,rgba(139,92,246,.2),rgba(109,40,217,.2))}
+.class-card.locked{opacity:.5;cursor:not-allowed}
+.class-icon{width:48px;height:48px;margin:0 auto 6px;border-radius:12px;overflow:hidden}
+.class-icon img{width:100%;height:100%;object-fit:contain;image-rendering:pixelated}
+.class-name{font-size:13px;font-weight:700}
+.class-desc{font-size:10px;color:rgba(226,232,240,.5);margin-top:2px}
+
+/* === 底部導航 === */
+.bottom-nav{position:fixed;bottom:0;left:0;right:0;background:linear-gradient(0deg,#0F0A1E 0%,#0F0A1E 80%,transparent 100%);padding:12px 16px 20px;z-index:100}
+.nav-tabs{display:flex;gap:6px;justify-content:center}
+.nav-tab{flex:1;max-width:80px;background:var(--card);border:1px solid rgba(139,92,246,.15);border-radius:12px;padding:8px 4px;text-align:center;font-size:10px;font-weight:700;color:rgba(226,232,240,.5);cursor:pointer;transition:all .2s}
+.nav-tab.active{background:linear-gradient(135deg,var(--primary),#6D28D9);color:#fff;border-color:transparent}
+.nav-tab:hover:not(.active){border-color:var(--primary);color:var(--text)}
+
+/* === 分頁內容 === */
+.tab-content{display:none;padding:16px;background:var(--card);border-radius:20px 20px 0 0;min-height:300px;margin-bottom:80px;animation:fade-in .2s}
+.tab-content.active{display:block}
+@keyframes fade-in{from{opacity:0;transform:translateY(10px)}to{opacity:1;transform:translateY(0)}}
+
+/* === 角色分頁 === */
+.char-header{display:flex;align-items:center;gap:16px;margin-bottom:16px}
+.char-portrait{width:80px;height:80px;border-radius:16px;background:var(--card2);border:2px solid var(--primary);overflow:hidden}
+.char-portrait img{width:100%;height:100%;object-fit:contain}
+.char-info h2{font-size:20px;font-weight:900}
+.char-info .char-class{font-size:12px;color:var(--primary)}
+.char-info .char-level{font-size:13px;color:rgba(226,232,240,.6);margin-top:2px}
+.exp-wrap{background:var(--bg);border-radius:8px;height:10px;overflow:hidden;margin-top:10px}
+.exp-fill{height:100%;background:linear-gradient(90deg,var(--primary),#A78BFA);border-radius:8px;transition:width .3s}
+.exp-label{font-size:10px;color:rgba(226,232,240,.5);margin-top:4px;text-align:right}
+
+/* === 怪物圖鑑 === */
+.monster-grid{display:grid;grid-template-columns:repeat(4,1fr);gap:10px}
+.monster-card{background:var(--bg);border:1px solid rgba(139,92,246,.15);border-radius:12px;padding:10px;text-align:center;cursor:pointer;transition:all .2s}
+.monster-card.unlocked{border-color:var(--primary)}
+.monster-card.locked{opacity:.4}
+.monster-card .m-img{width:56px;height:56px;margin:0 auto 6px;border-radius:10px;background:var(--card);overflow:hidden}
+.monster-card .m-img img{width:100%;height:100%;object-fit:contain}
+.monster-card .m-name{font-size:10px;font-weight:700}
+.monster-card .m-stage{font-size:9px;color:rgba(226,232,240,.4)}
+
+/* === 裝備分頁 === */
+.equip-grid{display:flex;flex-direction:column;gap:10px}
+.equip-slot{display:flex;align-items:center;gap:12px;background:var(--bg);border:1px solid rgba(139,92,246,.15);border-radius:14px;padding:12px}
+.equip-icon{width:48px;height:48px;background:var(--card);border-radius:10px;display:flex;align-items:center;justify-content:center;font-size:24px;flex-shrink:0}
+.equip-info{flex:1}
+.equip-name{font-size:14px;font-weight:700}
+.equip-stats{font-size:11px;color:rgba(226,232,240,.5);margin-top:2px}
+.equip-tier{display:inline-block;padding:2px 8px;border-radius:8px;font-size:10px;font-weight:700;margin-top:4px}
+.tier-common{background:rgba(148,163,184,.2);color:#94A3B8}
+.tier-rare{background:rgba(59,130,246,.2);color:#60A5FA}
+.tier-epic{background:rgba(139,92,246,.2);color:#A78BFA}
+.tier-legendary{background:rgba(234,179,8,.2);color:#EAB308}
+
+/* === 技能分頁 === */
+.skill-list{display:flex;flex-direction:column;gap:10px}
+.skill-card{display:flex;align-items:center;gap:12px;background:var(--bg);border:1px solid rgba(139,92,246,.15);border-radius:14px;padding:14px}
+.skill-icon{width:48px;height:48px;background:var(--card2);border-radius:12px;display:flex;align-items:center;justify-content:center;font-size:24px;flex-shrink:0}
+.skill-info{flex:1}
+.skill-name{font-size:14px;font-weight:700}
+.skill-desc{font-size:11px;color:rgba(226,232,240,.5);margin-top:2px}
+.skill-cd{font-size:11px;color:var(--gold)}
+.skill-cd-bar{height:4px;background:var(--card);border-radius:2px;overflow:hidden;margin-top:6px}
+.skill-cd-fill{height:100%;background:var(--gold);border-radius:2px;transition:width .1s}
+
+/* === 商店分頁 === */
+.shop-section{margin-bottom:20px}
+.shop-title{font-size:14px;font-weight:700;color:var(--gold);margin-bottom:10px;display:flex;align-items:center;gap:6px}
+.shop-items{display:flex;flex-direction:column;gap:8px}
+.shop-item{display:flex;align-items:center;gap:12px;background:var(--bg);border:1px solid rgba(245,158,11,.15);border-radius:14px;padding:12px}
+.shop-item .item-icon{width:40px;height:40px;background:var(--card);border-radius:10px;display:flex;align-items:center;justify-content:center;font-size:20px}
+.shop-item .item-info{flex:1}
+.shop-item .item-name{font-size:13px;font-weight:700}
+.shop-item .item-desc{font-size:10px;color:rgba(226,232,240,.5)}
+.shop-btn{padding:8px 14px;background:linear-gradient(135deg,var(--gold),#B45309);border:none;border-radius:10px;color:#fff;font-size:12px;font-weight:700;font-family:'Noto Sans TC',sans-serif;cursor:pointer;white-space:nowrap}
+.shop-btn:hover{transform:scale(1.05)}
+.shop-btn:disabled{opacity:.4;cursor:not-allowed}
+
+/* === 離線彈窗 === */
+.modal-overlay{position:fixed;inset:0;background:rgba(0,0,0,.8);z-index:200;display:flex;align-items:center;justify-content:center;padding:20px;animation:fade-in .2s}
+.modal-box{background:var(--card);border:1px solid rgba(139,92,246,.3);border-radius:20px;padding:28px;max-width:360px;width:100%;text-align:center}
+.modal-box h2{font-size:20px;font-weight:900;margin-bottom:8px;color:var(--gold)}
+.modal-box .earned{font-size:36px;font-weight:900;color:var(--gold);margin:16px 0}
+.modal-box .detail{font-size:13px;color:rgba(226,232,240,.6);margin-bottom:20px}
+.modal-close{padding:12px 32px;background:linear-gradient(135deg,var(--primary),#6D28D9);border:none;border-radius:14px;color:#fff;font-size:15px;font-weight:700;font-family:'Noto Sans TC',sans-serif;cursor:pointer}
+
+/* === 特效覆蓋層 === */
+.effect-overlay{position:absolute;inset:0;pointer-events:none;overflow:hidden;z-index:5}
+.effect-particle{position:absolute;animation:particle-burst .6s ease-out forwards}
+@keyframes particle-burst{0%{opacity:1;transform:scale(1)}100%{opacity:0;transform:scale(2)}}
+
+/* === 滾動條 === */
+::-webkit-scrollbar{width:4px}
+::-webkit-scrollbar-track{background:transparent}
+::-webkit-scrollbar-thumb{background:var(--primary);border-radius:2px}
+
+/* === 通知Toast === */
+.toast{position:fixed;top:80px;left:50%;transform:translateX(-50%) translateY(-20px);background:var(--card2);border:1px solid var(--primary);border-radius:12px;padding:10px 20px;font-size:13px;font-weight:700;color:var(--text);z-index:300;opacity:0;transition:all .3s;white-space:nowrap}
+.toast.show{opacity:1;transform:translateX(-50%) translateY(0)}
+
+/* === 響應式 === */
+@media(min-width:768px){
+  .game-container{max-width:600px}
+  .fighter-sprite{width:120px;height:120px}
+  .monster-grid{grid-template-columns:repeat(5,1fr)}
+}
+</style>
+</head>
+<body>
+
+<!-- 背景粒子 -->
+<div class="bg-particles" id="bgParticles"></div>
+
+<!-- 頂部狀態 -->
+<div class="top-bar">
+  <div class="stat-chip gold"><span class="icon">💰</span><span id="goldDisplay">0</span></div>
+  <div class="stage-badge" id="stageDisplay">關卡 1-1</div>
+  <div class="stat-chip diamond"><span class="icon">💎</span><span id="diamondDisplay">0</span></div>
+  <button class="offline-btn" onclick="showOffline()">⏸️ 離線</button>
+</div>
+
+<!-- 主容器 -->
+<div class="game-container">
+
+  <!-- 戰鬥區 -->
+  <div class="battle-arena">
+    <div class="battle-bg"></div>
+    <div class="effect-overlay" id="effectOverlay"></div>
+    <div class="dmg-numbers" id="dmgNumbers"></div>
+    
+    <div class="fighters">
+      <!-- 玩家 -->
+      <div class="fighter" id="playerFighter">
+        <div class="fighter-sprite" id="playerSprite">
+          <img id="playerImg" src="assets/characters/warrior_0_0_3.png" alt="player">
+        </div>
+        <div class="fighter-hp-wrap">
+          <div class="fighter-name" id="playerName">騎士</div>
+          <div class="fighter-level" id="playerLvl">Lv.1</div>
+          <div class="hp-bar"><div class="hp-fill" id="playerHpBar" style="width:100%"></div></div>
+          <div style="font-size:10px;margin-top:2px"><span id="playerHpText">200/200</span> <span style="color:var(--crit)">⚔️<span id="playerAtkText">15</span></span></div>
+        </div>
+      </div>
+
+      <div class="vs-badge">⚔️</div>
+
+      <!-- 敵人 -->
+      <div class="fighter" id="enemyFighter">
+        <div class="fighter-sprite" id="enemySprite">
+          <img id="enemyImg" src="assets/enemies/enemy_slime_portrait.png" alt="enemy">
+        </div>
+        <div class="fighter-hp-wrap">
+          <div class="fighter-name" id="enemyName">史萊姆</div>
+          <div class="fighter-level" id="enemyLvl">Lv.1</div>
+          <div class="hp-bar"><div class="hp-fill" id="enemyHpBar" style="width:100%"></div></div>
+          <div style="font-size:10px;margin-top:2px"><span id="enemyHpText">50/50</span> <span style="color:#F87171">⚔️<span id="enemyAtkText">5</span></span></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- 戰鬥日誌 -->
+    <div class="battle-log" id="battleLog"></div>
+  </div>
+
+  <!-- 狀態卡片 -->
+  <div class="stats-panel">
+    <div class="stat-card atk"><div class="label">攻擊力</div><div class="value" id="statAtk">15</div></div>
+    <div class="stat-card hp"><div class="label">生命值</div><div class="value" id="statHp">200</div></div>
+    <div class="stat-card crit"><div class="label">暴擊率</div><div class="value" id="statCrit">10%</div></div>
+    <div class="stat-card gold"><div class="label">總金幣</div><div class="value" id="statGold">0</div></div>
+  </div>
+
+  <!-- 控制按鈕 -->
+  <div class="controls">
+    <button class="ctrl-btn auto-on" id="autoBtn" onclick="toggleAuto()">⚡ 自動戰鬥 ON</button>
+    <button class="ctrl-btn speed" id="speedBtn" onclick="toggleSpeed()">⏩ 1x</button>
+  </div>
+
+  <!-- 職業選擇（初始顯示） -->
+  <div class="class-selector show" id="classSelector">
+    <div class="class-card selected" data-class="warrior" onclick="selectClass('warrior')">
+      <div class="class-icon"><img src="assets/characters/warrior_0_0_3.png" alt="warrior"></div>
+      <div class="class-name">🛡️ 戰士</div>
+      <div class="class-desc">高血量/堅甲防禦</div>
+    </div>
+    <div class="class-card" data-class="assassin" onclick="selectClass('assassin')">
+      <div class="class-icon"><img src="assets/characters/assassin_0_0_3.png" alt="assassin"></div>
+      <div class="class-name">🗡️ 刺客</div>
+      <div class="class-desc">高爆擊/暗襲</div>
+    </div>
+    <div class="class-card" data-class="ranger" onclick="selectClass('ranger')">
+      <div class="class-icon"><img src="assets/characters/ranger_0_0_3.png" alt="ranger"></div>
+      <div class="class-name">🏹 射手</div>
+      <div class="class-desc">穩定輸出/精准</div>
+    </div>
+    <div class="class-card" data-class="mage" onclick="selectClass('mage')">
+      <div class="class-icon"><img src="assets/characters/mage_0_0_3.png" alt="mage"></div>
+      <div class="class-name">🔮 法師</div>
+      <div class="class-desc">最高ATK/元素轟炸</div>
+    </div>
+    <div class="class-card" data-class="paladin" onclick="selectClass('paladin')">
+      <div class="class-icon"><img src="assets/characters/character_paladin_holy_knight_0_0_0.png" alt="paladin"></div>
+      <div class="class-name">⚜️ 聖騎</div>
+      <div class="class-desc">平衡型/神聖制裁</div>
+    </div>
+    <div class="class-card" data-class="healer" onclick="selectClass('healer')">
+      <div class="class-icon"><img src="assets/characters/healer_0_0_3.png" alt="healer"></div>
+      <div class="class-name">💚 祭司</div>
+      <div class="class-desc">治療/生命禮讚</div>
+    </div>
+  </div>
+
+  <!-- 分頁內容 -->
+  <div class="tab-content active" id="tab-char">
+    <h3 style="margin-bottom:16px;font-size:16px">👤 角色資訊</h3>
+    <div class="char-header">
+      <div class="char-portrait"><img id="charImg" src="assets/characters/warrior_0_0_3.png" alt=""></div>
+      <div class="char-info">
+        <h2 id="charName">騎士</h2>
+        <div class="char-class" id="charClassText">戰士 · Lv.1</div>
+        <div class="exp-wrap"><div class="exp-fill" id="expBar" style="width:0%"></div></div>
+        <div class="exp-label"><span id="expText">0</span> / <span id="expMax">100</span> 經驗</div>
+      </div>
+    </div>
+    <div style="margin-top:16px">
+      <div style="display:flex;gap:10px;flex-wrap:wrap">
+        <div style="flex:1;background:var(--bg);border-radius:10px;padding:10px;text-align:center">
+          <div style="font-size:10px;color:rgba(226,232,240,.5)">攻擊力</div>
+          <div style="font-size:20px;font-weight:900;color:#F87171" id="charAtk">15</div>
+        </div>
+        <div style="flex:1;background:var(--bg);border-radius:10px;padding:10px;text-align:center">
+          <div style="font-size:10px;color:rgba(226,232,240,.5)">生命值</div>
+          <div style="font-size:20px;font-weight:900;color:var(--hp)" id="charHp">200</div>
+        </div>
+        <div style="flex:1;background:var(--bg);border-radius:10px;padding:10px;text-align:center">
+          <div style="font-size:10px;color:rgba(226,232,240,.5)">暴擊率</div>
+          <div style="font-size:20px;font-weight:900;color:var(--crit)" id="charCrit">10%</div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="tab-content" id="tab-monster">
+    <h3 style="margin-bottom:16px;font-size:16px">👹 怪物圖鑑</h3>
+    <div class="monster-grid" id="monsterGrid"></div>
+  </div>
+
+  <div class="tab-content" id="tab-equip">
+    <h3 style="margin-bottom:16px;font-size:16px">⚔️ 裝備強化</h3>
+    <div class="equip-grid" id="equipGrid"></div>
+    <button class="ctrl-btn auto-on" style="width:100%;margin-top:16px" onclick="upgradeEquip()">🔨 強化裝備 (💰<span id="upgradeCost">50</span>)</button>
+  </div>
+
+  <div class="tab-content" id="tab-skill">
+    <h3 style="margin-bottom:16px;font-size:16px">✨ 技能樹</h3>
+    <div class="skill-list" id="skillList"></div>
+  </div>
+
+  <div class="tab-content" id="tab-shop">
+    <h3 style="margin-bottom:16px;font-size:16px">🏪 商店</h3>
+    <div class="shop-section">
+      <div class="shop-title">💰 金幣商店</div>
+      <div class="shop-items">
+        <div class="shop-item">
+          <div class="item-icon">📦</div>
+          <div class="item-info">
+            <div class="item-name">寶箱鑰匙</div>
+            <div class="item-desc">開啟隨機裝備寶箱</div>
+          </div>
+          <button class="shop-btn" onclick="buyItem('key')">100 💰</button>
+        </div>
+        <div class="shop-item">
+          <div class="item-icon">💊</div>
+          <div class="item-info">
+            <div class="item-name">體力藥水</div>
+            <div class="item-desc">立即恢復50% HP</div>
+          </div>
+          <button class="shop-btn" onclick="buyItem('potion')">200 💰</button>
+        </div>
+        <div class="shop-item">
+          <div class="item-icon">📈</div>
+          <div class="item-info">
+            <div class="item-name">幸運符</div>
+            <div class="item-desc">暴擊率 +5%（永久）</div>
+          </div>
+          <button class="shop-btn" onclick="buyItem('luck')">500 💰</button>
+        </div>
+        <div class="shop-item">
+          <div class="item-icon">⚡</div>
+          <div class="item-info">
+            <div class="item-name">力量藥水</div>
+            <div class="item-desc">攻擊力 +10%（永久）</div>
+          </div>
+          <button class="shop-btn" onclick="buyItem('str')">1000 💰</button>
+        </div>
+      </div>
+    </div>
+    <div class="shop-section">
+      <div class="shop-title">💎 鑽石商店</div>
+      <div class="shop-items">
+        <div class="shop-item">
+          <div class="item-icon">🏆</div>
+          <div class="item-info">
+            <div class="item-name">月卡</div>
+            <div class="item-desc">每日登錄領 100 鑽石</div>
+          </div>
+          <button class="shop-btn" style="background:linear-gradient(135deg,#3B82F6,#1D4ED8)" onclick="buyItem('monthCard')">50 💎</button>
+        </div>
+        <div class="shop-item">
+          <div class="item-icon">🎁</div>
+          <div class="item-info">
+            <div class="item-name">傳說寶箱</div>
+            <div class="item-desc">必出紫色以上裝備</div>
+          </div>
+          <button class="shop-btn" style="background:linear-gradient(135deg,#3B82F6,#1D4ED8)" onclick="buyItem('legendChest')">100 💎</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+</div>
+
+<!-- 底部導航 -->
+<div class="bottom-nav">
+  <div class="nav-tabs">
+    <div class="nav-tab active" onclick="switchTab('char')">👤</div>
+    <div class="nav-tab" onclick="switchTab('monster')">👹</div>
+    <div class="nav-tab" onclick="switchTab('equip')">⚔️</div>
+    <div class="nav-tab" onclick="switchTab('skill')">✨</div>
+    <div class="nav-tab" onclick="switchTab('shop')">🏪</div>
+  </div>
+</div>
+
+<!-- 離線彈窗 -->
+<div class="modal-overlay" id="offlineModal" style="display:none">
+  <div class="modal-box">
+    <h2>⏸️ 離線收益</h2>
+    <p style="color:rgba(226,232,240,.6);font-size:13px;margin-top:8px">離線了 <span id="offlineTime">0</span></p>
+    <div class="earned" id="offlineEarned">+0 💰</div>
+    <div class="detail" id="offlineDetail">已領取金幣收益</div>
+    <button class="modal-close" onclick="closeOffline()">領取</button>
+  </div>
+</div>
+
+<!-- Toast -->
+<div class="toast" id="toast"></div>
+
+<script>
+// ============ 遊戲資料 ============
+const CLASS_DATA = {
+  warrior:  {name:'🛡️ 戰士', baseAtk:15, baseHp:200, crit:10, skill:'堅甲防禦', skillDesc:'受傷-20%'},
+  assassin: {name:'🗡️ 刺客', baseAtk:25, baseHp:120, crit:25, skill:'暗襲暴擊', skillDesc:'暴擊+30%'},
+  ranger:   {name:'🏹 射手', baseAtk:18, baseHp:150, crit:15, skill:'精准射擊', skillDesc:'命中率100%'},
+  mage:     {name:'🔮 法師', baseAtk:30, baseHp:100, crit:10, skill:'元素轟炸', skillDesc:'ATK×1.5'},
+  paladin:  {name:'⚜️ 聖騎', baseAtk:20, baseHp:180, crit:12, skill:'神聖制裁', skillDesc:'光屬傷害'},
+  healer:   {name:'💚 祭司', baseAtk:10, baseHp:160, crit:8,  skill:'生命禮讚', skillDesc:'每秒回血'},
+}
+const MONSTER_DATA = [
+  {name:'史萊姆',    img:'enemy_slime_portrait.png',     hp:50,   atk:5,   stage:1,  gold:10,  xp:10},
+  {name:'哥布林',    img:'enemy_goblin_portrait.png',    hp:120,  atk:12,  stage:2,  gold:25,  xp:25},
+  {name:'幽靈',      img:'enemy_ghost_float_4f.png',      hp:250,  atk:20,  stage:3,  gold:50,  xp:50},
+  {name:'吸血鬼',    img:'enemy_vampire_lord_4f.png',     hp:600,  atk:45,  stage:4,  gold:100, xp:100},
+  {name:'巨龍',      img:'enemy_dragon_portrait.png',     hp:1500, atk:100, stage:5,  gold:250, xp:200},
+  {name:'惡魔領主',  img:'enemy_demon_lord_4f.png',       hp:4000, atk:250, stage:6,  gold:500, xp:400},
+  {name:'飛龍',      img:'enemy_dragon_fly_4f.png',       hp:8000, atk:500, stage:7,  gold:1000,xp:800},
+  {name:'巫妖',      img:'enemy_ghost_float_4f.png',      hp:20000,atk:1200,stage:8,  gold:2500,xp:2000},
+  {name:'深淵魔龍',  img:'enemy_dragon_fly_4f.png',       hp:50000,atk:3000,stage:9,  gold:6000,xp:5000},
+  {name:'混沌之王',  img:'enemy_demon_lord_4f.png',       hp:150000,atk:8000,stage:10,gold:20000,xp:15000},
+]
+const EQUIP_SLOTS = [
+  {slot:'weapon', name:'⚔️ 武器', stat:'atk', base:5},
+  {slot:'helmet', name:'🪖 頭盔', stat:'hp', base:20},
+  {slot:'armor',  name:'🛡️ 護甲', stat:'hp', base:40},
+  {slot:'legs',   name:'👖 護腿', stat:'atk', base:3},
+  {slot:'boots',  name:'👢 靴子', stat:'both', base:2},
+  {slot:'access', name:'💍 飾品', stat:'crit', base:2},
+]
+const CLASS_SPRITES = {
+  warrior:'warrior_0_0_3.png', assassin:'assassin_0_0_3.png',
+  ranger:'ranger_0_0_3.png', mage:'mage_0_0_3.png',
+  healer:'healer_0_0_3.png',  paladin:'character_paladin_holy_knight_512.png',
+}
+
+// ============ 遊戲狀態 ============
+let G = {
+  charClass:'warrior', level:1, xp:0, gold:0, diamonds:0,
+  hp:200, maxHp:200, atk:15, crit:10,
+  stage:1, wave:1,
+  enemyHp:50, enemyMaxHp:50, enemyAtk:5, enemyName:'史萊姆',
+  autoBattle:true, battleSpeed:1,
+  lastSave:Date.now(), lastBattle:Date.now(),
+  equipLevel:[0,0,0,0,0,0],
+  skillLevels:{basic:0, ult:0, passive:0},
+  unlockedStages:[1],
+  stats:{totalDmg:0, totalKills:0, totalGold:0},
+  skillCooldown:0, skillActive:false,
+  potionCount:3,
+}
+let battleInterval = null;
+let floatingDmg = [];
+
+// ============ 初始化 ============
+function init(){
+  loadGame();
+  createBgParticles();
+  renderMonsterGrid();
+  renderEquipGrid();
+  renderSkillList();
+  if(G.level === 1 && G.xp === 0){
+    document.getElementById('classSelector').classList.add('show');
+  } else {
+    document.getElementById('classSelector').classList.remove('show');
+  }
+  updateAllUI();
+  startBattle();
+  saveLoop();
+  calcOffline();
+}
+
+function startBattle(){
+  if(battleInterval) clearInterval(battleInterval);
+  const interval = G.battleSpeed === 2 ? 500 : 1000;
+  battleInterval = setInterval(battleTick, interval);
+}
+
+function battleTick(){
+  if(!G.autoBattle) return;
+  
+  // 玩家攻擊
+  const cd = G.battleSpeed === 2 ? 1500 : 3000;
+  G.skillCooldown = Math.max(0, G.skillCooldown - interval);
+  
+  // 普攻
+  let dmg = G.atk;
+  let isCrit = Math.random() * 100 < G.crit;
+  if(isCrit) dmg = Math.floor(dmg * 2);
+  if(G.charClass === 'mage') dmg = Math.floor(dmg * 1.5);
+  
+  // 技能（每15秒一次）
+  if(G.skillCooldown <= 0){
+    dmg = Math.floor(dmg * 3);
+    G.skillCooldown = 15000;
+    showDmgNumber('⚡技能!', 'crit');
+    flashSprite('playerSprite', 'crit');
+  }
+  
+  dmg = Math.max(1, dmg + Math.floor(G.level * 0.5));
+  G.enemyHp = Math.max(0, G.enemyHp - dmg);
+  showDmgNumber(`-${dmg}`, isCrit ? 'crit' : 'normal');
+  flashSprite('enemySprite', isCrit ? 'crit' : 'normal');
+  G.stats.totalDmg += dmg;
+  
+  addLog(`你攻擊了 ${G.enemyName}，造成 ${dmg} ${isCrit?'💥暴擊!':''}`);
+  
+  // 更新敵人HP條
+  updateEnemyHpBar();
+  
+  // 敵人死亡
+  if(G.enemyHp <= 0){
+    killEnemy();
+    return;
+  }
+  
+  // 敵人反擊
+  setTimeout(()=>{
+    if(!G.autoBattle) return;
+    let eDmg = G.enemyAtk;
+    if(G.charClass === 'warrior') eDmg = Math.floor(eDmg * 0.8);
+    if(G.charClass === 'healer'){ 
+      const heal = Math.floor(G.maxHp * 0.02);
+      G.hp = Math.min(G.maxHp, G.hp + heal);
+      showDmgNumber(`+${heal}`, 'heal');
+    }
+    eDmg = Math.max(1, eDmg);
+    G.hp = Math.max(0, G.hp - eDmg);
+    showDmgNumber(`-${eDmg}`, 'normal');
+    flashSprite('playerSprite', 'normal');
+    addLog(`${G.enemyName} 反擊了！造成 ${eDmg} 傷害`);
+    updatePlayerHpBar();
+    
+    if(G.hp <= 0){
+      playerDie();
+    }
+  }, 400);
+}
+
+// ============ 敵人相關 ============
+function killEnemy(){
+  const mob = MONSTER_DATA[Math.min(G.stage-1, MONSTER_DATA.length-1)];
+  const goldGain = Math.floor(mob.gold * (1 + G.wave * 0.1) * (G.battleSpeed === 2 ? 1.5 : 1));
+  const xpGain = Math.floor(mob.xp * (1 + G.wave * 0.1));
+  
+  G.gold += goldGain;
+  G.xp += xpGain;
+  G.stats.totalGold += goldGain;
+  G.stats.totalKills++;
+  
+  addLog(`🎉 擊敗 ${G.enemyName}！+${goldGain}💰 +${xpGain}XP`);
+  showToast(`+${goldGain} 💰`);
+  
+  // 檢查升級
+  checkLevelUp();
+  
+  // 波次前進
+  G.wave++;
+  if(G.wave > 10){
+    G.wave = 1;
+    G.stage = Math.min(G.stage + 1, MONSTER_DATA.length);
+    if(!G.unlockedStages.includes(G.stage)) G.unlockedStages.push(G.stage);
+    addLog(`🌟 進入第 ${G.stage} 關！`);
+    showToast(`第 ${G.stage} 關!`);
+  }
+  
+  spawnEnemy();
+  updateAllUI();
+  saveGame();
+}
+
+function spawnEnemy(){
+  const mob = MONSTER_DATA[Math.min(G.stage-1, MONSTER_DATA.length-1)];
+  const waveScale = 1 + (G.wave-1) * 0.15;
+  G.enemyHp = Math.floor(mob.hp * waveScale);
+  G.enemyMaxHp = G.enemyHp;
+  G.enemyAtk = Math.floor(mob.atk * waveScale);
+  G.enemyName = mob.name;
+  
+  document.getElementById('enemyImg').src = `assets/enemies/${mob.img}`;
+  document.getElementById('enemyName').textContent = mob.name;
+  document.getElementById('enemyLvl').textContent = `${mob.name} Lv.${G.stage}`;
+  updateEnemyHpBar();
+}
+
+// ============ 玩家死亡 ============
+function playerDie(){
+  G.autoBattle = false;
+  document.getElementById('autoBtn').textContent = '⚡ 自動戰鬥 OFF';
+  document.getElementById('autoBtn').className = 'ctrl-btn auto-off';
+  addLog('💀 玩家死亡！等待重生...');
+  setTimeout(()=>{
+    G.hp = Math.floor(G.maxHp * 0.3);
+    G.autoBattle = true;
+    document.getElementById('autoBtn').textContent = '⚡ 自動戰鬥 ON';
+    document.getElementById('autoBtn').className = 'ctrl-btn auto-on';
+    addLog('♻️ 复活！HP恢復30%');
+    updatePlayerHpBar();
+    saveGame();
+  }, 3000);
+}
+
+// ============ 等級系統 ============
+function checkLevelUp(){
+  const xpNeeded = G.level * 100;
+  while(G.xp >= xpNeeded){
+    G.xp -= G.level * 100;
+    G.level++;
+    G.atk = Math.floor(CLASS_DATA[G.charClass].baseAtk * Math.pow(1.08, G.level-1));
+    G.maxHp = Math.floor(CLASS_DATA[G.charClass].baseHp * Math.pow(1.05, G.level-1));
+    G.hp = G.maxHp;
+    addLog(`⬆️ 升級！現在是 Lv.${G.level}`);
+    showToast(`⬆️ Lv.${G.level}!`);
+    triggerLevelUpEffect();
+  }
+}
+
+function triggerLevelUpEffect(){
+  const overlay = document.getElementById('effectOverlay');
+  for(let i=0;i<12;i++){
+    const p = document.createElement('div');
+    p.className = 'effect-particle';
+    p.style.cssText = `
+      left:${40+Math.random()*20}%;top:${30+Math.random()*20}%;
+      width:8px;height:8px;border-radius:50%;
+      background:var(--gold);animation-delay:${Math.random()*.3}s;
+    `;
+    overlay.appendChild(p);
+    setTimeout(()=>p.remove(), 800);
+  }
+}
+
+// ============ 戰鬥視覺 ============
+function showDmgNumber(text, type){
+  const container = document.getElementById('dmgNumbers');
+  const el = document.createElement('div');
+  el.className = `dmg-num ${type}`;
+  el.textContent = text;
+  el.style.left = `${-30 + Math.random()*60}px`;
+  el.style.top = `${-20 + Math.random()*30}px`;
+  container.appendChild(el);
+  setTimeout(()=>el.remove(), 800);
+}
+
+function flashSprite(id, type){
+  const el = document.getElementById(id);
+  el.classList.remove('damaged','crit-flash');
+  void el.offsetWidth; // reflow
+  el.classList.add(type === 'crit' ? 'crit-flash' : 'damaged');
+  setTimeout(()=>el.classList.remove('damaged','crit-flash'), 400);
+}
+
+function addLog(msg){
+  const log = document.getElementById('battleLog');
+  const entry = document.createElement('div');
+  entry.className = 'log-entry';
+  entry.textContent = `[${new Date().toLocaleTimeString()}] ${msg}`;
+  log.insertBefore(entry, log.firstChild);
+  if(log.children.length > 20) log.removeChild(log.lastChild);
+}
+
+// ============ HP條 ============
+function updatePlayerHpBar(){
+  const pct = Math.max(0, G.hp / G.maxHp * 100);
+  const bar = document.getElementById('playerHpBar');
+  bar.style.width = pct + '%';
+  bar.className = 'hp-fill' + (pct < 30 ? ' low' : '');
+  document.getElementById('playerHpText').textContent = `${Math.floor(G.hp)}/${G.maxHp}`;
+}
+
+function updateEnemyHpBar(){
+  const pct = Math.max(0, G.enemyHp / G.enemyMaxHp * 100);
+  const bar = document.getElementById('enemyHpBar');
+  bar.style.width = pct + '%';
+  bar.className = 'hp-fill' + (pct < 30 ? ' low' : '');
+  document.getElementById('enemyHpText').textContent = `${Math.floor(G.enemyHp)}/${G.enemyMaxHp}`;
+}
+
+// ============ UI更新 ============
+function updateAllUI(){
+  // 頂部
+  document.getElementById('goldDisplay').textContent = fmtNum(G.gold);
+  document.getElementById('diamondDisplay').textContent = fmtNum(G.diamonds);
+  document.getElementById('stageDisplay').textContent = `關卡 ${G.stage}-${G.wave}`;
+  
+  // 狀態卡片
+  document.getElementById('statAtk').textContent = fmtNum(G.atk);
+  document.getElementById('statHp').textContent = fmtNum(G.maxHp);
+  document.getElementById('statCrit').textContent = G.crit + '%';
+  document.getElementById('statGold').textContent = fmtNum(G.gold);
+  
+  // 玩家狀態
+  const cls = CLASS_DATA[G.charClass];
+  document.getElementById('playerName').textContent = cls.name;
+  document.getElementById('playerLvl').textContent = `Lv.${G.level}`;
+  document.getElementById('playerAtkText').textContent = fmtNum(G.atk);
+  document.getElementById('playerImg').src = `assets/characters/${CLASS_SPRITES[G.charClass]}`;
+  
+  // 角色分頁
+  document.getElementById('charName').textContent = cls.name;
+  document.getElementById('charClassText').textContent = `${cls.name} · Lv.${G.level}`;
+  document.getElementById('charAtk').textContent = fmtNum(G.atk);
+  document.getElementById('charHp').textContent = fmtNum(G.maxHp);
+  document.getElementById('charCrit').textContent = G.crit + '%';
+  document.getElementById('charImg').src = `assets/characters/${CLASS_SPRITES[G.charClass]}`;
+  
+  const xpNeeded = G.level * 100;
+  document.getElementById('expBar').style.width = (G.xp / xpNeeded * 100) + '%';
+  document.getElementById('expText').textContent = G.xp;
+  document.getElementById('expMax').textContent = xpNeeded;
+  
+  updatePlayerHpBar();
+  updateEnemyHpBar();
+}
+
+// ============ 怪物圖鑑 ============
+function renderMonsterGrid(){
+  const grid = document.getElementById('monsterGrid');
+  grid.innerHTML = '';
+  MONSTER_DATA.forEach((mob, i)=>{
+    const unlocked = G.unlockedStages.includes(i+1);
+    const card = document.createElement('div');
+    card.className = `monster-card ${unlocked?'unlocked':'locked'}`;
+    card.innerHTML = `
+      <div class="m-img"><img src="assets/enemies/${mob.img}" alt="${mob.name}" onerror="this.src='data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 56 56%22><rect fill=%22%231A1033%22 width=%2256%22 height=%2256%22/><text x=%2228%22 y=%2236%22 text-anchor=%22middle%22 font-size=%2224%22>?</text></svg>'"></div>
+      <div class="m-name">${unlocked?mob.name:'???'}</div>
+      <div class="m-stage">第${i+1}關</div>
+    `;
+    grid.appendChild(card);
+  });
+}
+
+// ============ 裝備系統 ============
+function renderEquipGrid(){
+  const grid = document.getElementById('equipGrid');
+  grid.innerHTML = '';
+  EQUIP_SLOTS.forEach((eq, i)=>{
+    const lvl = G.equipLevel[i];
+    const bonus = lvl * eq.base;
+    const tiers = ['普通','普通','優秀','精良','史詩','傳說'];
+    const tierClass = ['tier-common','tier-common','tier-rare','tier-epic','tier-legendary','tier-legendary'][Math.min(lvl,5)];
+    const tierNames = ['普通','普通','優秀','精良','史詩','傳說'][Math.min(lvl,5)];
+    const statText = eq.stat === 'both' ? `ATK+${bonus} HP+${bonus}` : `${eq.stat.toUpperCase()}+${bonus}`;
+    
+    const icons = ['⚔️','🪖','🛡️','👖','👢','💍'];
+    const item = document.createElement('div');
+    item.className = 'equip-slot';
+    item.innerHTML = `
+      <div class="equip-icon">${icons[i]}</div>
+      <div class="equip-info">
+        <div class="equip-name">${eq.name} Lv.${lvl}</div>
+        <div class="equip-stats">${statText}</div>
+        <span class="equip-tier ${tierClass}">${tierNames}</span>
+      </div>
+    `;
+    grid.appendChild(item);
+  });
+  
+  const upgradeCost = 50 * Math.pow(2, Math.max(...G.equipLevel));
+  document.getElementById('upgradeCost').textContent = fmtNum(upgradeCost);
+}
+
+function upgradeEquip(){
+  const cost = Math.floor(50 * Math.pow(2, Math.max(...G.equipLevel)));
+  if(G.gold < cost){ showToast('💰 金幣不足!'); return; }
+  G.gold -= cost;
+  const idx = G.equipLevel.indexOf(Math.min(...G.equipLevel));
+  G.equipLevel[idx]++;
+  applyEquipBonus();
+  renderEquipGrid();
+  updateAllUI();
+  showToast(`⚔️ 裝備強化成功!`);
+  saveGame();
+}
+
+function applyEquipBonus(){
+  let atkBonus = 0, hpBonus = 0, critBonus = 0;
+  EQUIP_SLOTS.forEach((eq, i)=>{
+    const bonus = G.equipLevel[i] * eq.base;
+    if(eq.stat === 'atk') atkBonus += bonus;
+    else if(eq.stat === 'hp') hpBonus += bonus;
+    else if(eq.stat === 'both'){ atkBonus += bonus; hpBonus += bonus; }
+    else if(eq.stat === 'crit') critBonus += bonus;
+  });
+  const cls = CLASS_DATA[G.charClass];
+  G.atk = Math.floor(cls.baseAtk * Math.pow(1.08, G.level-1) + atkBonus);
+  G.maxHp = Math.floor(cls.baseHp * Math.pow(1.05, G.level-1) + hpBonus);
+  G.crit = Math.min(50, cls.crit + critBonus);
+  G.hp = Math.min(G.hp, G.maxHp);
+}
+
+// ============ 技能系統 ============
+function renderSkillList(){
+  const list = document.getElementById('skillList');
+  const cls = CLASS_DATA[G.charClass];
+  const skills = [
+    {id:'basic', name:'🗡️ 普攻', desc:cls.skillDesc, cd:'冷卻 3秒', icon:'💥'},
+    {id:'ult', name:'⚡ 大招', desc:`ATK×3`, cd:'冷卻 15秒', icon:'✨'},
+    {id:'passive', name:'🔰 被動', desc:'永久 '+cls.skill, cd:'被動', icon:'⭐'},
+  ];
+  list.innerHTML = '';
+  skills.forEach(sk=>{
+    const item = document.createElement('div');
+    item.className = 'skill-card';
+    item.innerHTML = `
+      <div class="skill-icon">${sk.icon}</div>
+      <div class="skill-info">
+        <div class="skill-name">${sk.name}</div>
+        <div class="skill-desc">${sk.desc}</div>
+        <div class="skill-cd">${sk.cd}</div>
+        <div class="skill-cd-bar"><div class="skill-cd-fill" style="width:${sk.id==='ult'?'100%':'0%'}"></div></div>
+      </div>
+    `;
+    list.appendChild(item);
+  });
+}
+
+// ============ 商店 ============
+function buyItem(item){
+  const costs = {key:100, potion:200, luck:500, str:1000, monthCard:50, legendChest:100};
+  const currency = ['monthCard','legendChest'].includes(item) ? 'diamonds' : 'gold';
+  const cost = costs[item] || 100;
+  
+  if(G[currency] < cost){ showToast('💰 資源不足!'); return; }
+  G[currency] -= cost;
+  
+  if(item === 'key'){ G.potionCount++; showToast('📦 獲得體力藥水!'); }
+  else if(item === 'potion'){ G.hp = Math.min(G.maxHp, G.hp + Math.floor(G.maxHp*.5)); updatePlayerHpBar(); showToast('💊 HP恢復50%!'); }
+  else if(item === 'luck'){ G.crit = Math.min(50, G.crit + 5); showToast('📈 暴擊率+5%!'); }
+  else if(item === 'str'){ G.atk = Math.floor(G.atk * 1.1); showToast('⚡ 攻擊力+10%!'); }
+  else if(item === 'monthCard'){ G.diamonds += 100; showToast('🏆 月卡啟動! +100💎'); }
+  else if(item === 'legendChest'){
+    const tiers = ['史詩','史詩','史詩','傳說'];
+    showToast(`🎁 開啟傳說寶箱！獲得${tiers[Math.floor(Math.random()*tiers.length)]}裝備!`);
+    const idx = Math.floor(Math.random()*6);
+    G.equipLevel[idx] += 2;
+    applyEquipBonus();
+    renderEquipGrid();
+  }
+  
+  updateAllUI();
+  saveGame();
+}
+
+// ============ 控制 ============
+function toggleAuto(){
+  G.autoBattle = !G.autoBattle;
+  const btn = document.getElementById('autoBtn');
+  if(G.autoBattle){
+    btn.textContent = '⚡ 自動戰鬥 ON';
+    btn.className = 'ctrl-btn auto-on';
+  } else {
+    btn.textContent = '⚡ 自動戰鬥 OFF';
+    btn.className = 'ctrl-btn auto-off';
+  }
+  saveGame();
+}
+
+function toggleSpeed(){
+  G.battleSpeed = G.battleSpeed === 1 ? 2 : 1;
+  const btn = document.getElementById('speedBtn');
+  btn.textContent = G.battleSpeed === 2 ? '⏩ 2x' : '⏩ 1x';
+  btn.className = 'ctrl-btn speed' + (G.battleSpeed === 2 ? ' active' : '');
+  startBattle();
+  saveGame();
+}
+
+function selectClass(cls){
+  if(G.level > 1 || G.xp > 0){ showToast('已開始遊戲無法更換職業!'); return; }
+  G.charClass = cls;
+  const clsData = CLASS_DATA[cls];
+  G.atk = clsData.baseAtk;
+  G.maxHp = clsData.baseHp;
+  G.hp = G.maxHp;
+  G.crit = clsData.crit;
+  
+  document.querySelectorAll('.class-card').forEach(c=>c.classList.remove('selected'));
+  document.querySelector(`[data-class="${cls}"]`).classList.add('selected');
+  
+  document.getElementById('playerImg').src = `assets/characters/${CLASS_SPRITES[cls]}`;
+  document.getElementById('charImg').src = `assets/characters/${CLASS_SPRITES[cls]}`;
+  
+  updateAllUI();
+  renderSkillList();
+  saveGame();
+  showToast(`選擇 ${clsData.name} 成功!`);
+  
+  setTimeout(()=>{
+    document.getElementById('classSelector').classList.remove('show');
+  }, 500);
+}
+
+// ============ 分頁切換 ============
+function switchTab(tab){
+  document.querySelectorAll('.nav-tab').forEach(t=>t.classList.remove('active'));
+  document.querySelectorAll('.nav-tab')[(['char','monster','equip','skill','shop'].indexOf(tab))].classList.add('active');
+  document.querySelectorAll('.tab-content').forEach(c=>c.classList.remove('active'));
+  document.getElementById('tab-' + tab).classList.add('active');
+}
+
+// ============ 離線收益 ============
+function calcOffline(){
+  const now = Date.now();
+  const elapsed = now - (G.lastSave || now);
+  const maxOffline = 24 * 60 * 60 * 1000; // 24h
+  const actual = Math.min(elapsed, maxOffline);
+  
+  if(actual > 60000 && G.level > 1){ // 超過1分鐘
+    const seconds = Math.floor(actual / 1000);
+    const mob = MONSTER_DATA[Math.min(G.stage-1, MONSTER_DATA.length-1)];
+    const goldPerSec = mob.gold * 0.5;
+    const offlineGold = Math.floor(goldPerSec * seconds * 0.3); // 30%效率
+    const offlineXP = Math.floor(mob.xp * 0.3 * seconds * 0.3);
+    
+    G.gold += offlineGold;
+    G.xp += offlineXP;
+    G.lastSave = now;
+    checkLevelUp();
+    
+    document.getElementById('offlineTime').textContent = fmtTime(seconds);
+    document.getElementById('offlineEarned').textContent = `+${fmtNum(offlineGold)} 💰`;
+    document.getElementById('offlineDetail').textContent = `+${fmtNum(offlineXP)} XP`;
+    document.getElementById('offlineModal').style.display = 'flex';
+    
+    updateAllUI();
+    saveGame();
+  }
+}
+
+function showOffline(){
+  calcOffline();
+  document.getElementById('offlineModal').style.display = 'flex';
+}
+
+function closeOffline(){
+  document.getElementById('offlineModal').style.display = 'none';
+}
+
+// ============ 存檔 ============
+function saveGame(){
+  G.lastSave = Date.now();
+  G.lastBattle = Date.now();
+  localStorage.setItem('idleJianghu_v1', JSON.stringify(G));
+}
+
+function loadGame(){
+  const raw = localStorage.getItem('idleJianghu_v1');
+  if(raw){
+    const saved = JSON.parse(raw);
+    G = {...G, ...saved};
+    applyEquipBonus();
+  }
+  spawnEnemy();
+}
+
+function saveLoop(){
+  setInterval(()=>{
+    saveGame();
+  }, 30000);
+}
+
+// ============ 工具 ============
+function fmtNum(n){
+  if(n >= 1e9) return (n/1e9).toFixed(1) + 'B';
+  if(n >= 1e6) return (n/1e6).toFixed(1) + 'M';
+  if(n >= 1e3) return (n/1e3).toFixed(1) + 'K';
+  return Math.floor(n).toString();
+}
+
+function fmtTime(secs){
+  if(secs >= 3600) return `${Math.floor(secs/3600)}h ${Math.floor((secs%3600)/60)}m`;
+  if(secs >= 60) return `${Math.floor(secs/60)}m ${secs%60}s`;
+  return `${secs}s`;
+}
+
+function showToast(msg){
+  const toast = document.getElementById('toast');
+  toast.textContent = msg;
+  toast.classList.add('show');
+  setTimeout(()=>toast.classList.remove('show'), 2000);
+}
+
+function createBgParticles(){
+  const container = document.getElementById('bgParticles');
+  for(let i=0;i<20;i++){
+    const p = document.createElement('div');
+    p.className = 'bg-particle';
+    p.style.left = Math.random() * 100 + '%';
+    p.style.animationDuration = (8 + Math.random()*12) + 's';
+    p.style.animationDelay = Math.random() * 10 + 's';
+    container.appendChild(p);
+  }
+}
+
+// 啟動
+init();
+</script>
+</body>
+</html>
